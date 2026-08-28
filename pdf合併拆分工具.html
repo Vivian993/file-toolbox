@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#14161b">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>PDF 合併 / 拆分工具</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    background: #f5f6f8;
+    margin: 0;
+    padding: 24px 16px;
+    color: #1f2430;
+  }
+  .card {
+    max-width: 780px;
+    margin: 0 auto;
+    background: #fff;
+    border-radius: 16px;
+    padding: 24px 22px 28px;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.06);
+  }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p.sub { color: #6b7280; font-size: 14px; margin: 0 0 20px; }
+
+  .tabs { display: flex; gap: 8px; margin-bottom: 20px; border-bottom: 1px solid #e5e7eb; }
+  .tab {
+    flex: 1; text-align: center; padding: 10px 8px; font-size: 14px; font-weight: 600;
+    color: #9ca3af; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px;
+  }
+  .tab.active { color: #3b6fe0; border-bottom-color: #3b6fe0; }
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  .drop {
+    border: 2px dashed #c7cbd4;
+    border-radius: 12px;
+    padding: 30px 16px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color .15s, background .15s;
+  }
+  .drop.drag { border-color: #3b6fe0; background: #eef3ff; }
+  .drop input { display: none; }
+  .drop-label { color: #3b6fe0; font-weight: 600; font-size: 14px; }
+  .drop-sub { font-size: 12px; color: #9ca3af; margin-top: 4px; }
+
+  /* merge list */
+  .filelist { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+  .file-row {
+    display: flex; align-items: center; gap: 10px;
+    border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px 12px;
+    background: #fafbfc;
+  }
+  .file-row .handle { color: #c7cbd4; font-size: 16px; cursor: grab; user-select: none; }
+  .file-row .fname { flex: 1; font-size: 13px; color: #374151; word-break: break-all; }
+  .file-row .fpages { font-size: 11px; color: #9ca3af; white-space: nowrap; }
+  .file-row .order-btns { display: flex; gap: 4px; }
+  .file-row button.mini {
+    border: none; background: #eef0f3; border-radius: 6px; width: 26px; height: 26px;
+    font-size: 13px; cursor: pointer; color: #374151;
+  }
+  .file-row button.mini:hover { background: #e2e5ea; }
+  .file-row .rm { color: #ef4444; }
+
+  .status { margin-top: 16px; font-size: 14px; color: #374151; min-height: 20px; }
+  .progress-wrap { margin-top: 8px; height: 6px; background: #e5e7eb; border-radius: 999px; overflow: hidden; display: none; }
+  .progress-bar { height: 100%; background: #3b6fe0; width: 0%; transition: width .2s; }
+
+  .actions { display: none; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
+  button {
+    border: none; border-radius: 8px; padding: 10px 18px;
+    font-size: 14px; font-weight: 600; cursor: pointer;
+  }
+  .btn-primary { background: #3b6fe0; color: #fff; }
+  .btn-primary:hover { background: #3160c9; }
+  .btn-primary:disabled { background: #c7cbd4; cursor: not-allowed; }
+  .btn-secondary { background: #eef0f3; color: #1f2430; }
+  .btn-secondary:hover { background: #e2e5ea; }
+
+  /* split thumbnails */
+  .split-toolbar {
+    display: flex; align-items: center; gap: 10px; margin-top: 16px; flex-wrap: wrap;
+  }
+  .split-toolbar button { font-size: 12.5px; padding: 7px 12px; }
+
+  .pagegrid { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+  .pagecard {
+    width: 120px; text-align: center; cursor: pointer;
+    border: 2px solid transparent; border-radius: 10px; padding: 4px;
+    transition: border-color .12s, background .12s;
+  }
+  .pagecard.selected { border-color: #3b6fe0; background: #eef3ff; }
+  .pagecard img { width: 100%; border-radius: 6px; border: 1px solid #e5e7eb; display: block; }
+  .pagecard .pnum { font-size: 12px; color: #6b7280; margin-top: 4px; }
+  .pagecard.selected .pnum { color: #3b6fe0; font-weight: 700; }
+
+  .split-modes { display: flex; gap: 8px; margin-top: 4px; }
+  .mode-btn {
+    font-size: 12.5px; padding: 7px 12px; border-radius: 999px;
+    border: 1px solid #d1d5db; background: #fff; color: #374151; cursor: pointer;
+  }
+  .mode-btn.active { border-color: #3b6fe0; color: #3b6fe0; background: #eef3ff; }
+
+  .note { font-size: 12px; color: #9ca3af; margin-top: 20px; line-height: 1.6; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>📎 PDF 合併 / 拆分工具</h1>
+    <p class="sub">把好幾份 PDF 合併成一份，或從一份 PDF 抽出部分頁面。全部在瀏覽器本機處理，不會上傳到任何伺服器。</p>
+
+    <div class="tabs">
+      <div class="tab active" data-tab="merge">合併 PDF</div>
+      <div class="tab" data-tab="split">拆分 / 抽取頁面</div>
+    </div>
+
+    <!-- MERGE -->
+    <div class="panel active" id="panel-merge">
+      <div class="drop" id="drop-merge">
+        <div class="drop-label">點擊選擇多份 PDF，或拖曳到這裡</div>
+        <div class="drop-sub">可一次選多個檔案，下方可調整順序</div>
+        <input type="file" id="file-merge" accept="application/pdf" multiple>
+      </div>
+
+      <div class="filelist" id="filelist-merge"></div>
+
+      <div class="progress-wrap" id="progress-merge"><div class="progress-bar" id="bar-merge"></div></div>
+      <div class="status" id="status-merge"></div>
+
+      <div class="actions" id="actions-merge">
+        <button class="btn-primary" id="mergeBtn">合併並下載 PDF</button>
+        <button class="btn-secondary" id="clearBtn-merge">清空重選</button>
+      </div>
+    </div>
+
+    <!-- SPLIT -->
+    <div class="panel" id="panel-split">
+      <div class="drop" id="drop-split">
+        <div class="drop-label">點擊選擇一份 PDF，或拖曳到這裡</div>
+        <div class="drop-sub">選好後點選要保留的頁面</div>
+        <input type="file" id="file-split" accept="application/pdf">
+      </div>
+
+      <div class="progress-wrap" id="progress-split"><div class="progress-bar" id="bar-split"></div></div>
+      <div class="status" id="status-split"></div>
+
+      <div class="split-toolbar" id="split-toolbar" style="display:none;">
+        <button class="btn-secondary" id="selectAllBtn">全選</button>
+        <button class="btn-secondary" id="selectNoneBtn">全部取消</button>
+        <span style="font-size:12.5px;color:#6b7280;" id="selectedCount"></span>
+      </div>
+
+      <div class="pagegrid" id="pagegrid"></div>
+
+      <div class="actions" id="actions-split">
+        <button class="btn-primary" id="extractBtn">下載選取頁面（合成一份 PDF）</button>
+        <button class="btn-secondary" id="splitEachBtn">每頁各自存成一份（.zip）</button>
+      </div>
+    </div>
+
+    <div class="note">
+      提示：合併時的順序就是清單由上到下的順序，可用箭頭按鈕調整；拆分時點擊頁面縮圖即可選取／取消選取。
+    </div>
+  </div>
+
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+const { PDFDocument } = PDFLib;
+
+/* ---------- Tabs ---------- */
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('panel-' + tab.dataset.tab).classList.add('active');
+  });
+});
+
+/* ================= MERGE ================= */
+const dropMerge = document.getElementById('drop-merge');
+const fileMerge = document.getElementById('file-merge');
+const filelistMerge = document.getElementById('filelist-merge');
+const statusMerge = document.getElementById('status-merge');
+const progressWrapMerge = document.getElementById('progress-merge');
+const barMerge = document.getElementById('bar-merge');
+const actionsMerge = document.getElementById('actions-merge');
+const mergeBtn = document.getElementById('mergeBtn');
+const clearBtnMerge = document.getElementById('clearBtn-merge');
+
+let mergeFiles = []; // {file, pageCount}
+
+dropMerge.addEventListener('click', () => fileMerge.click());
+dropMerge.addEventListener('dragover', e => { e.preventDefault(); dropMerge.classList.add('drag'); });
+dropMerge.addEventListener('dragleave', () => dropMerge.classList.remove('drag'));
+dropMerge.addEventListener('drop', e => {
+  e.preventDefault();
+  dropMerge.classList.remove('drag');
+  addMergeFiles(Array.from(e.dataTransfer.files).filter(f => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')));
+});
+fileMerge.addEventListener('change', e => {
+  addMergeFiles(Array.from(e.target.files));
+});
+
+async function addMergeFiles(files) {
+  if (!files.length) return;
+  statusMerge.textContent = '讀取中…';
+  for (const file of files) {
+    try {
+      const buf = await file.arrayBuffer();
+      const doc = await PDFDocument.load(buf, { ignoreEncryption: true });
+      mergeFiles.push({ file, pageCount: doc.getPageCount() });
+    } catch (err) {
+      console.error(err);
+      statusMerge.textContent = `讀取「${file.name}」失敗，已略過。`;
+    }
+  }
+  renderMergeList();
+  statusMerge.textContent = `已加入 ${mergeFiles.length} 份 PDF。`;
+}
+
+function renderMergeList() {
+  filelistMerge.innerHTML = '';
+  mergeFiles.forEach((item, idx) => {
+    const row = document.createElement('div');
+    row.className = 'file-row';
+    row.innerHTML = `
+      <span class="handle">☰</span>
+      <span class="fname">${idx + 1}. ${item.file.name}</span>
+      <span class="fpages">${item.pageCount} 頁</span>
+      <span class="order-btns">
+        <button class="mini" data-act="up" data-idx="${idx}" title="上移">↑</button>
+        <button class="mini" data-act="down" data-idx="${idx}" title="下移">↓</button>
+        <button class="mini rm" data-act="rm" data-idx="${idx}" title="移除">✕</button>
+      </span>
+    `;
+    filelistMerge.appendChild(row);
+  });
+
+  filelistMerge.querySelectorAll('button[data-act]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const idx = parseInt(btn.dataset.idx, 10);
+      const act = btn.dataset.act;
+      if (act === 'up' && idx > 0) {
+        [mergeFiles[idx - 1], mergeFiles[idx]] = [mergeFiles[idx], mergeFiles[idx - 1]];
+      } else if (act === 'down' && idx < mergeFiles.length - 1) {
+        [mergeFiles[idx + 1], mergeFiles[idx]] = [mergeFiles[idx], mergeFiles[idx + 1]];
+      } else if (act === 'rm') {
+        mergeFiles.splice(idx, 1);
+      }
+      renderMergeList();
+    });
+  });
+
+  actionsMerge.style.display = mergeFiles.length ? 'flex' : 'none';
+}
+
+clearBtnMerge.addEventListener('click', () => {
+  mergeFiles = [];
+  fileMerge.value = '';
+  renderMergeList();
+  statusMerge.textContent = '';
+});
+
+mergeBtn.addEventListener('click', async () => {
+  if (mergeFiles.length < 1) return;
+  mergeBtn.disabled = true;
+  progressWrapMerge.style.display = 'block';
+  barMerge.style.width = '0%';
+
+  try {
+    const outDoc = await PDFDocument.create();
+    for (let i = 0; i < mergeFiles.length; i++) {
+      statusMerge.textContent = `合併中…（${i + 1}/${mergeFiles.length}）`;
+      barMerge.style.width = Math.round(((i + 1) / mergeFiles.length) * 100) + '%';
+
+      const buf = await mergeFiles[i].file.arrayBuffer();
+      const srcDoc = await PDFDocument.load(buf, { ignoreEncryption: true });
+      const pages = await outDoc.copyPages(srcDoc, srcDoc.getPageIndices());
+      pages.forEach(p => outDoc.addPage(p));
+      await new Promise(r => setTimeout(r, 0));
+    }
+
+    const outBytes = await outDoc.save();
+    downloadBlob(new Blob([outBytes], { type: 'application/pdf' }), '合併結果.pdf');
+    statusMerge.textContent = `完成！已合併 ${mergeFiles.length} 份檔案並下載。`;
+  } catch (err) {
+    console.error(err);
+    statusMerge.textContent = '合併失敗：' + (err && err.message ? err.message : '未知錯誤');
+  } finally {
+    mergeBtn.disabled = false;
+    progressWrapMerge.style.display = 'none';
+  }
+});
+
+/* ================= SPLIT ================= */
+const dropSplit = document.getElementById('drop-split');
+const fileSplit = document.getElementById('file-split');
+const statusSplit = document.getElementById('status-split');
+const progressWrapSplit = document.getElementById('progress-split');
+const barSplit = document.getElementById('bar-split');
+const pagegrid = document.getElementById('pagegrid');
+const splitToolbar = document.getElementById('split-toolbar');
+const selectAllBtn = document.getElementById('selectAllBtn');
+const selectNoneBtn = document.getElementById('selectNoneBtn');
+const selectedCountEl = document.getElementById('selectedCount');
+const actionsSplit = document.getElementById('actions-split');
+const extractBtn = document.getElementById('extractBtn');
+const splitEachBtn = document.getElementById('splitEachBtn');
+
+let splitArrayBuffer = null;
+let splitBaseName = 'document';
+let totalPages = 0;
+let selectedPages = new Set();
+
+dropSplit.addEventListener('click', () => fileSplit.click());
+dropSplit.addEventListener('dragover', e => { e.preventDefault(); dropSplit.classList.add('drag'); });
+dropSplit.addEventListener('dragleave', () => dropSplit.classList.remove('drag'));
+dropSplit.addEventListener('drop', e => {
+  e.preventDefault();
+  dropSplit.classList.remove('drag');
+  if (e.dataTransfer.files.length) loadSplitFile(e.dataTransfer.files[0]);
+});
+fileSplit.addEventListener('change', e => {
+  if (e.target.files.length) loadSplitFile(e.target.files[0]);
+});
+
+async function loadSplitFile(file) {
+  if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+    statusSplit.textContent = '請選擇一個 PDF 檔案。';
+    return;
+  }
+  splitBaseName = file.name.replace(/\.pdf$/i, '');
+  pagegrid.innerHTML = '';
+  actionsSplit.style.display = 'none';
+  splitToolbar.style.display = 'none';
+  selectedPages = new Set();
+  progressWrapSplit.style.display = 'block';
+  barSplit.style.width = '0%';
+  statusSplit.textContent = '讀取 PDF 中…';
+
+  try {
+    splitArrayBuffer = await file.arrayBuffer();
+    const loadingTask = pdfjsLib.getDocument({ data: splitArrayBuffer.slice(0) });
+    const pdf = await loadingTask.promise;
+    totalPages = pdf.numPages;
+
+    for (let i = 1; i <= totalPages; i++) {
+      statusSplit.textContent = `產生縮圖中…（${i}/${totalPages}）`;
+      barSplit.style.width = Math.round((i / totalPages) * 100) + '%';
+
+      const page = await pdf.getPage(i);
+      const viewport = page.getViewport({ scale: 0.4 });
+      const canvas = document.createElement('canvas');
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      const ctx = canvas.getContext('2d');
+      await page.render({ canvasContext: ctx, viewport }).promise;
+
+      const card = document.createElement('div');
+      card.className = 'pagecard selected';
+      card.dataset.page = i;
+      card.innerHTML = `<img src="${canvas.toDataURL('image/jpeg', 0.7)}"><div class="pnum">第 ${i} 頁</div>`;
+      card.addEventListener('click', () => togglePage(i, card));
+      pagegrid.appendChild(card);
+      selectedPages.add(i);
+
+      await new Promise(r => setTimeout(r, 0));
+    }
+
+    updateSelectedCount();
+    statusSplit.textContent = `讀取完成，共 ${totalPages} 頁。點擊頁面可取消選取。`;
+    splitToolbar.style.display = 'flex';
+    actionsSplit.style.display = 'flex';
+  } catch (err) {
+    console.error(err);
+    statusSplit.textContent = '讀取失敗：' + (err && err.message ? err.message : '未知錯誤');
+  } finally {
+    progressWrapSplit.style.display = 'none';
+  }
+}
+
+function togglePage(pageNum, card) {
+  if (selectedPages.has(pageNum)) {
+    selectedPages.delete(pageNum);
+    card.classList.remove('selected');
+  } else {
+    selectedPages.add(pageNum);
+    card.classList.add('selected');
+  }
+  updateSelectedCount();
+}
+
+function updateSelectedCount() {
+  selectedCountEl.textContent = `已選取 ${selectedPages.size} / ${totalPages} 頁`;
+}
+
+selectAllBtn.addEventListener('click', () => {
+  selectedPages = new Set(Array.from({ length: totalPages }, (_, i) => i + 1));
+  pagegrid.querySelectorAll('.pagecard').forEach(c => c.classList.add('selected'));
+  updateSelectedCount();
+});
+selectNoneBtn.addEventListener('click', () => {
+  selectedPages.clear();
+  pagegrid.querySelectorAll('.pagecard').forEach(c => c.classList.remove('selected'));
+  updateSelectedCount();
+});
+
+extractBtn.addEventListener('click', async () => {
+  if (!selectedPages.size) { statusSplit.textContent = '請至少選取一頁。'; return; }
+  statusSplit.textContent = '產生 PDF 中…';
+  try {
+    const srcDoc = await PDFDocument.load(splitArrayBuffer.slice(0), { ignoreEncryption: true });
+    const outDoc = await PDFDocument.create();
+    const sortedPages = Array.from(selectedPages).sort((a, b) => a - b);
+    const indices = sortedPages.map(p => p - 1);
+    const pages = await outDoc.copyPages(srcDoc, indices);
+    pages.forEach(p => outDoc.addPage(p));
+    const outBytes = await outDoc.save();
+    downloadBlob(new Blob([outBytes], { type: 'application/pdf' }), `${splitBaseName}_抽取頁面.pdf`);
+    statusSplit.textContent = `完成！已抽出 ${sortedPages.length} 頁並下載。`;
+  } catch (err) {
+    console.error(err);
+    statusSplit.textContent = '產生失敗：' + (err && err.message ? err.message : '未知錯誤');
+  }
+});
+
+splitEachBtn.addEventListener('click', async () => {
+  if (!selectedPages.size) { statusSplit.textContent = '請至少選取一頁。'; return; }
+  statusSplit.textContent = '產生每頁 PDF 中…';
+  try {
+    const srcDoc = await PDFDocument.load(splitArrayBuffer.slice(0), { ignoreEncryption: true });
+    const zip = new JSZip();
+    const sortedPages = Array.from(selectedPages).sort((a, b) => a - b);
+
+    for (let i = 0; i < sortedPages.length; i++) {
+      const pageNum = sortedPages[i];
+      statusSplit.textContent = `處理中…（${i + 1}/${sortedPages.length}）`;
+      const outDoc = await PDFDocument.create();
+      const [copied] = await outDoc.copyPages(srcDoc, [pageNum - 1]);
+      outDoc.addPage(copied);
+      const bytes = await outDoc.save();
+      zip.file(`${splitBaseName}_第${String(pageNum).padStart(2, '0')}頁.pdf`, bytes);
+      await new Promise(r => setTimeout(r, 0));
+    }
+
+    const content = await zip.generateAsync({ type: 'blob' });
+    downloadBlob(content, `${splitBaseName}_拆分.zip`);
+    statusSplit.textContent = `完成！已產生 ${sortedPages.length} 份 PDF 並打包下載。`;
+  } catch (err) {
+    console.error(err);
+    statusSplit.textContent = '產生失敗：' + (err && err.message ? err.message : '未知錯誤');
+  }
+});
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+</script>
+</body>
+</html>

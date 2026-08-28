@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#14161b">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>圖片壓縮工具</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    background: #f5f6f8;
+    margin: 0;
+    padding: 24px 16px;
+    color: #1f2430;
+  }
+  .card {
+    max-width: 720px;
+    margin: 0 auto;
+    background: #fff;
+    border-radius: 16px;
+    padding: 24px 22px 28px;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.06);
+  }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p.sub { color: #6b7280; font-size: 14px; margin: 0 0 20px; }
+
+  .drop {
+    border: 2px dashed #c7cbd4;
+    border-radius: 12px;
+    padding: 30px 16px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color .15s, background .15s;
+  }
+  .drop.drag { border-color: #3b6fe0; background: #eef3ff; }
+  .drop input { display: none; }
+  .drop-label { color: #3b6fe0; font-weight: 600; font-size: 14px; }
+  .drop-sub { font-size: 12px; color: #9ca3af; margin-top: 4px; }
+
+  .controls {
+    margin-top: 18px;
+    display: none;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .ctrl-row { display: flex; align-items: center; gap: 12px; }
+  .ctrl-row label { font-size: 13px; color: #374151; width: 88px; flex-shrink: 0; }
+  input[type=range] { flex: 1; }
+  .ctrl-val { font-size: 12px; color: #6b7280; width: 56px; text-align: right; flex-shrink: 0; }
+  select {
+    font-size: 13px; padding: 6px 8px; border-radius: 6px; border: 1px solid #d1d5db;
+  }
+
+  .compare {
+    display: none;
+    margin-top: 18px;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .compare-item { flex: 1; min-width: 220px; }
+  .compare-item img {
+    width: 100%; border-radius: 10px; border: 1px solid #e5e7eb; display: block;
+    max-height: 220px; object-fit: contain; background: #f8f9fb;
+  }
+  .compare-label { font-size: 12px; color: #6b7280; margin-top: 6px; display: flex; justify-content: space-between; }
+  .size-before { color: #9ca3af; }
+  .size-after { color: #16a34a; font-weight: 700; }
+
+  .status { margin-top: 16px; font-size: 14px; color: #374151; min-height: 20px; }
+
+  .actions { display: none; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+  button {
+    border: none; border-radius: 8px; padding: 10px 18px;
+    font-size: 14px; font-weight: 600; cursor: pointer;
+  }
+  .btn-primary { background: #3b6fe0; color: #fff; }
+  .btn-primary:hover { background: #3160c9; }
+
+  .note { font-size: 12px; color: #9ca3af; margin-top: 20px; line-height: 1.6; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>🗜️ 圖片壓縮工具</h1>
+    <p class="sub">縮小圖片檔案大小，方便上傳或傳送。全部在瀏覽器本機處理，不會上傳到任何伺服器。</p>
+
+    <div class="drop" id="drop">
+      <div class="drop-label">點擊選擇圖片，或拖曳到這裡</div>
+      <div class="drop-sub">支援 JPG / PNG / WebP</div>
+      <input type="file" id="fileInput" accept="image/*">
+    </div>
+
+    <div class="controls" id="controls">
+      <div class="ctrl-row">
+        <label>畫質</label>
+        <input type="range" id="qualitySlider" min="10" max="100" value="75">
+        <div class="ctrl-val" id="qualityVal">75%</div>
+      </div>
+      <div class="ctrl-row">
+        <label>最大寬度</label>
+        <select id="maxWidth">
+          <option value="0">原始尺寸</option>
+          <option value="2560">2560px</option>
+          <option value="1920" selected>1920px</option>
+          <option value="1280">1280px</option>
+          <option value="800">800px</option>
+        </select>
+      </div>
+      <div class="ctrl-row">
+        <label>輸出格式</label>
+        <select id="outFormat">
+          <option value="image/jpeg">JPG</option>
+          <option value="image/webp">WebP（檔案更小）</option>
+          <option value="image/png">PNG（無損）</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="compare" id="compare">
+      <div class="compare-item">
+        <img id="beforeImg">
+        <div class="compare-label"><span>原始</span><span class="size-before" id="beforeSize"></span></div>
+      </div>
+      <div class="compare-item">
+        <img id="afterImg">
+        <div class="compare-label"><span>壓縮後</span><span class="size-after" id="afterSize"></span></div>
+      </div>
+    </div>
+
+    <div class="status" id="status"></div>
+
+    <div class="actions" id="actions">
+      <button class="btn-primary" id="downloadBtn">下載壓縮後的圖片</button>
+    </div>
+
+    <div class="note">
+      提示：拖曳「畫質」滑桿或改變「最大寬度」都會即時重新壓縮預覽，調到你滿意的檔案大小再下載即可。
+    </div>
+  </div>
+
+<script>
+const drop = document.getElementById('drop');
+const fileInput = document.getElementById('fileInput');
+const controls = document.getElementById('controls');
+const qualitySlider = document.getElementById('qualitySlider');
+const qualityVal = document.getElementById('qualityVal');
+const maxWidthSelect = document.getElementById('maxWidth');
+const outFormatSelect = document.getElementById('outFormat');
+const compare = document.getElementById('compare');
+const beforeImg = document.getElementById('beforeImg');
+const afterImg = document.getElementById('afterImg');
+const beforeSize = document.getElementById('beforeSize');
+const afterSize = document.getElementById('afterSize');
+const status = document.getElementById('status');
+const actions = document.getElementById('actions');
+const downloadBtn = document.getElementById('downloadBtn');
+
+let originalImage = null;
+let originalFile = null;
+let originalFileSize = 0;
+let compressedBlob = null;
+let baseName = 'image';
+
+drop.addEventListener('click', () => fileInput.click());
+drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('drag'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('drag'));
+drop.addEventListener('drop', e => {
+  e.preventDefault();
+  drop.classList.remove('drag');
+  if (e.dataTransfer.files.length) loadFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', e => {
+  if (e.target.files.length) loadFile(e.target.files[0]);
+});
+
+function loadFile(file) {
+  if (!file.type.startsWith('image/')) {
+    status.textContent = '請選擇圖片檔案。';
+    return;
+  }
+  originalFile = file;
+  originalFileSize = file.size;
+  baseName = file.name.replace(/\.[^.]+$/, '');
+
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      originalImage = img;
+      beforeImg.src = reader.result;
+      beforeSize.textContent = formatSize(originalFileSize);
+      controls.style.display = 'flex';
+      compare.style.display = 'flex';
+      compress();
+    };
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+qualitySlider.addEventListener('input', () => {
+  qualityVal.textContent = qualitySlider.value + '%';
+  compress();
+});
+maxWidthSelect.addEventListener('change', compress);
+outFormatSelect.addEventListener('change', compress);
+
+function compress() {
+  if (!originalImage) return;
+  status.textContent = '壓縮中…';
+
+  const maxW = parseInt(maxWidthSelect.value, 10);
+  let w = originalImage.width;
+  let h = originalImage.height;
+  if (maxW > 0 && w > maxW) {
+    h = Math.round(h * (maxW / w));
+    w = maxW;
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(originalImage, 0, 0, w, h);
+
+  const format = outFormatSelect.value;
+  const quality = format === 'image/png' ? undefined : parseInt(qualitySlider.value, 10) / 100;
+
+  canvas.toBlob(blob => {
+    compressedBlob = blob;
+    afterImg.src = URL.createObjectURL(blob);
+    afterSize.textContent = formatSize(blob.size);
+    const pct = Math.round((1 - blob.size / originalFileSize) * 100);
+    status.textContent = pct > 0
+      ? `完成！檔案縮小了約 ${pct}%（${formatSize(originalFileSize)} → ${formatSize(blob.size)}）。`
+      : `完成！（${formatSize(originalFileSize)} → ${formatSize(blob.size)}）`;
+    actions.style.display = 'flex';
+  }, format, quality);
+}
+
+downloadBtn.addEventListener('click', () => {
+  if (!compressedBlob) return;
+  const ext = outFormatSelect.value === 'image/jpeg' ? 'jpg'
+            : outFormatSelect.value === 'image/webp' ? 'webp' : 'png';
+  const url = URL.createObjectURL(compressedBlob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${baseName}_壓縮.${ext}`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+});
+
+function formatSize(bytes) {
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+  return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+}
+</script>
+</body>
+</html>

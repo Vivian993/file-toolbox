@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#14161b">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>HEIC 轉 JPG 工具</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/heic2any/0.0.4/heic2any.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    background: #f5f6f8;
+    margin: 0;
+    padding: 24px 16px;
+    color: #1f2430;
+  }
+  .card {
+    max-width: 720px;
+    margin: 0 auto;
+    background: #fff;
+    border-radius: 16px;
+    padding: 24px 22px 28px;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.06);
+  }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p.sub { color: #6b7280; font-size: 14px; margin: 0 0 20px; }
+
+  .drop {
+    border: 2px dashed #c7cbd4;
+    border-radius: 12px;
+    padding: 30px 16px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color .15s, background .15s;
+  }
+  .drop.drag { border-color: #3b6fe0; background: #eef3ff; }
+  .drop input { display: none; }
+  .drop-label { color: #3b6fe0; font-weight: 600; font-size: 14px; }
+  .drop-sub { font-size: 12px; color: #9ca3af; margin-top: 4px; }
+
+  .row { display: flex; align-items: center; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
+  label.opt { font-size: 13px; color: #374151; }
+  select { font-size: 13px; padding: 6px 8px; border-radius: 6px; border: 1px solid #d1d5db; }
+
+  .status { margin-top: 16px; font-size: 14px; color: #374151; min-height: 20px; }
+  .progress-wrap { margin-top: 8px; height: 6px; background: #e5e7eb; border-radius: 999px; overflow: hidden; display: none; }
+  .progress-bar { height: 100%; background: #3b6fe0; width: 0%; transition: width .2s; }
+
+  .grid { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+  .item { width: 140px; text-align: center; }
+  .item img { width: 140px; height: 140px; object-fit: cover; border-radius: 10px; border: 1px solid #e5e7eb; display: block; }
+  .item a {
+    display: inline-block; margin-top: 6px; font-size: 12px;
+    color: #3b6fe0; text-decoration: none; font-weight: 600;
+  }
+  .item .fname { font-size: 11px; color: #9ca3af; margin-top: 2px; word-break: break-all; }
+
+  .actions { display: none; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
+  button {
+    border: none; border-radius: 8px; padding: 10px 18px;
+    font-size: 14px; font-weight: 600; cursor: pointer;
+  }
+  .btn-primary { background: #3b6fe0; color: #fff; }
+  .btn-primary:hover { background: #3160c9; }
+
+  .note { font-size: 12px; color: #9ca3af; margin-top: 20px; line-height: 1.6; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>📱 HEIC 轉 JPG 工具</h1>
+    <p class="sub">把 iPhone 拍的 HEIC 照片轉成通用的 JPG 格式。全部在瀏覽器本機處理，不會上傳到任何伺服器。</p>
+
+    <div class="drop" id="drop">
+      <div class="drop-label">點擊選擇 HEIC 圖片，或拖曳到這裡</div>
+      <div class="drop-sub">可一次選多張</div>
+      <input type="file" id="fileInput" accept=".heic,.heif,image/heic,image/heif" multiple>
+    </div>
+
+    <div class="row">
+      <label class="opt">輸出畫質：
+        <select id="quality">
+          <option value="0.95">最高</option>
+          <option value="0.85" selected>標準</option>
+          <option value="0.7">較小檔案</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="progress-wrap" id="progressWrap"><div class="progress-bar" id="progressBar"></div></div>
+    <div class="status" id="status"></div>
+
+    <div class="grid" id="grid"></div>
+
+    <div class="actions" id="actions">
+      <button class="btn-primary" id="zipBtn">下載全部（.zip）</button>
+    </div>
+
+    <div class="note">
+      提示：部分較新的 HEIC 格式或多張連拍合成的檔案，瀏覽器可能無法完整解析，如果轉換失敗，建議改用手機內建的「分享 → 拷貝為 JPEG」功能。
+    </div>
+  </div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+const drop = document.getElementById('drop');
+const fileInput = document.getElementById('fileInput');
+const status = document.getElementById('status');
+const progressWrap = document.getElementById('progressWrap');
+const progressBar = document.getElementById('progressBar');
+const grid = document.getElementById('grid');
+const actions = document.getElementById('actions');
+const zipBtn = document.getElementById('zipBtn');
+const qualitySelect = document.getElementById('quality');
+
+let convertedFiles = []; // {name, blob}
+
+drop.addEventListener('click', () => fileInput.click());
+drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('drag'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('drag'));
+drop.addEventListener('drop', e => {
+  e.preventDefault();
+  drop.classList.remove('drag');
+  handleFiles(Array.from(e.dataTransfer.files));
+});
+fileInput.addEventListener('change', e => {
+  handleFiles(Array.from(e.target.files));
+});
+
+async function handleFiles(files) {
+  const heicFiles = files.filter(f =>
+    /\.hei[cf]$/i.test(f.name) || f.type === 'image/heic' || f.type === 'image/heif'
+  );
+  if (!heicFiles.length) {
+    status.textContent = '請選擇 HEIC 或 HEIF 格式的圖片。';
+    return;
+  }
+
+  grid.innerHTML = '';
+  actions.style.display = 'none';
+  convertedFiles = [];
+  progressWrap.style.display = 'block';
+  progressBar.style.width = '0%';
+
+  const quality = parseFloat(qualitySelect.value);
+  let done = 0;
+
+  for (const file of heicFiles) {
+    status.textContent = `轉換中…（${done + 1}/${heicFiles.length}）`;
+    try {
+      const resultBlob = await heic2any({ blob: file, toType: 'image/jpeg', quality });
+      const blob = Array.isArray(resultBlob) ? resultBlob[0] : resultBlob;
+      const outName = file.name.replace(/\.hei[cf]$/i, '.jpg');
+      convertedFiles.push({ name: outName, blob });
+
+      const url = URL.createObjectURL(blob);
+      const item = document.createElement('div');
+      item.className = 'item';
+      item.innerHTML = `<img src="${url}"><div class="fname">${outName}</div><a download="${outName}" href="${url}">下載</a>`;
+      grid.appendChild(item);
+    } catch (err) {
+      console.error(err);
+      const item = document.createElement('div');
+      item.className = 'item';
+      item.innerHTML = `<div class="fname" style="color:#ef4444;">${file.name}<br>轉換失敗</div>`;
+      grid.appendChild(item);
+    }
+
+    done++;
+    progressBar.style.width = Math.round((done / heicFiles.length) * 100) + '%';
+    await new Promise(r => setTimeout(r, 0));
+  }
+
+  status.textContent = `完成！成功轉換 ${convertedFiles.length}/${heicFiles.length} 張。`;
+  progressWrap.style.display = 'none';
+  if (convertedFiles.length) actions.style.display = 'flex';
+}
+
+zipBtn.addEventListener('click', async () => {
+  if (!convertedFiles.length) return;
+  status.textContent = '打包 zip 中…';
+  const zip = new JSZip();
+  convertedFiles.forEach(f => zip.file(f.name, f.blob));
+  const content = await zip.generateAsync({ type: 'blob' });
+  const url = URL.createObjectURL(content);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'heic轉jpg.zip';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  status.textContent = '已下載 zip！';
+});
+</script>
+</body>
+</html>
