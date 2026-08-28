@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#14161b">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>PDF 轉文字工具</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    background: #f5f6f8;
+    margin: 0;
+    padding: 24px 16px;
+    color: #1f2430;
+  }
+  .card {
+    max-width: 720px;
+    margin: 0 auto;
+    background: #fff;
+    border-radius: 16px;
+    padding: 28px 24px;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.06);
+  }
+  h1 {
+    font-size: 20px;
+    margin: 0 0 4px;
+  }
+  p.sub {
+    color: #6b7280;
+    font-size: 14px;
+    margin: 0 0 20px;
+  }
+  .drop {
+    border: 2px dashed #c7cbd4;
+    border-radius: 12px;
+    padding: 32px 16px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color .15s, background .15s;
+  }
+  .drop.drag {
+    border-color: #3b6fe0;
+    background: #eef3ff;
+  }
+  .drop input { display: none; }
+  .drop-label {
+    color: #3b6fe0;
+    font-weight: 600;
+  }
+  .filename {
+    margin-top: 10px;
+    font-size: 13px;
+    color: #4b5563;
+  }
+  .status {
+    margin-top: 16px;
+    font-size: 14px;
+    color: #374151;
+    min-height: 20px;
+  }
+  .progress-wrap {
+    margin-top: 8px;
+    height: 6px;
+    background: #e5e7eb;
+    border-radius: 999px;
+    overflow: hidden;
+    display: none;
+  }
+  .progress-bar {
+    height: 100%;
+    background: #3b6fe0;
+    width: 0%;
+    transition: width .2s;
+  }
+  textarea {
+    width: 100%;
+    height: 260px;
+    margin-top: 16px;
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+    padding: 12px;
+    font-size: 13px;
+    line-height: 1.6;
+    font-family: "Noto Sans TC", monospace;
+    resize: vertical;
+    display: none;
+    white-space: pre-wrap;
+  }
+  .actions {
+    display: none;
+    gap: 10px;
+    margin-top: 12px;
+  }
+  button {
+    border: none;
+    border-radius: 8px;
+    padding: 10px 18px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn-primary {
+    background: #3b6fe0;
+    color: #fff;
+  }
+  .btn-primary:hover { background: #3160c9; }
+  .btn-secondary {
+    background: #eef0f3;
+    color: #1f2430;
+  }
+  .btn-secondary:hover { background: #e2e5ea; }
+  .note {
+    font-size: 12px;
+    color: #9ca3af;
+    margin-top: 18px;
+    line-height: 1.6;
+  }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>📄 PDF 轉文字工具</h1>
+    <p class="sub">全部在你的瀏覽器裡處理，檔案不會被上傳到任何伺服器。</p>
+
+    <div class="drop" id="drop">
+      <div class="drop-label">點擊選擇 PDF 檔案，或拖曳到這裡</div>
+      <input type="file" id="fileInput" accept="application/pdf">
+      <div class="filename" id="filename"></div>
+    </div>
+
+    <div class="progress-wrap" id="progressWrap">
+      <div class="progress-bar" id="progressBar"></div>
+    </div>
+    <div class="status" id="status"></div>
+
+    <textarea id="output" readonly placeholder="轉換後的文字會顯示在這裡…"></textarea>
+
+    <div class="actions" id="actions">
+      <button class="btn-primary" id="downloadBtn">下載 .txt 檔</button>
+      <button class="btn-secondary" id="copyBtn">複製文字</button>
+    </div>
+
+    <div class="note">
+      提示：若 PDF 是「掃描圖片」而非可選取文字的內容，轉換結果可能是空白，因為這個工具不含文字辨識（OCR）功能。
+    </div>
+  </div>
+
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+const drop = document.getElementById('drop');
+const fileInput = document.getElementById('fileInput');
+const filenameEl = document.getElementById('filename');
+const statusEl = document.getElementById('status');
+const progressWrap = document.getElementById('progressWrap');
+const progressBar = document.getElementById('progressBar');
+const output = document.getElementById('output');
+const actions = document.getElementById('actions');
+const downloadBtn = document.getElementById('downloadBtn');
+const copyBtn = document.getElementById('copyBtn');
+
+let currentText = '';
+let currentBaseName = 'converted';
+
+drop.addEventListener('click', () => fileInput.click());
+drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('drag'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('drag'));
+drop.addEventListener('drop', (e) => {
+  e.preventDefault();
+  drop.classList.remove('drag');
+  if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', (e) => {
+  if (e.target.files.length) handleFile(e.target.files[0]);
+});
+
+async function handleFile(file) {
+  if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+    statusEl.textContent = '請選擇一個 PDF 檔案。';
+    return;
+  }
+  currentBaseName = file.name.replace(/\.pdf$/i, '');
+  filenameEl.textContent = '已選擇：' + file.name;
+  output.style.display = 'none';
+  actions.style.display = 'none';
+  output.value = '';
+  statusEl.textContent = '讀取中…';
+  progressWrap.style.display = 'block';
+  progressBar.style.width = '0%';
+
+  try {
+    const arrayBuffer = await file.arrayBuffer();
+    const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+    const numPages = pdf.numPages;
+    let fullText = '';
+
+    for (let i = 1; i <= numPages; i++) {
+      statusEl.textContent = `轉換中… (${i}/${numPages} 頁)`;
+      progressBar.style.width = Math.round((i / numPages) * 100) + '%';
+
+      const page = await pdf.getPage(i);
+      const content = await page.getTextContent();
+      const pageText = content.items.map(item => item.str).join('');
+      fullText += `\n----- 第 ${i} 頁 -----\n` + pageText + '\n';
+      // yield to keep UI responsive
+      await new Promise(r => setTimeout(r, 0));
+    }
+
+    currentText = fullText.trim();
+    output.value = currentText;
+    output.style.display = 'block';
+    actions.style.display = 'flex';
+    statusEl.textContent = currentText
+      ? `完成！共 ${numPages} 頁。`
+      : '轉換完成，但沒有偵測到可選取的文字（可能是掃描圖片型 PDF）。';
+  } catch (err) {
+    console.error(err);
+    statusEl.textContent = '轉換失敗：' + (err && err.message ? err.message : '未知錯誤');
+  } finally {
+    progressWrap.style.display = 'none';
+  }
+}
+
+downloadBtn.addEventListener('click', () => {
+  const blob = new Blob([currentText], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = currentBaseName + '.txt';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+});
+
+copyBtn.addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(currentText);
+    const original = copyBtn.textContent;
+    copyBtn.textContent = '已複製！';
+    setTimeout(() => { copyBtn.textContent = original; }, 1500);
+  } catch (e) {
+    statusEl.textContent = '複製失敗，請手動選取文字複製。';
+  }
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>檔案工具箱｜PDF・圖片・CSV 互轉</title>
+<meta name="description" content="不用裝軟體的檔案轉換工具箱：PDF、圖片、CSV、Excel、JSON 互轉，全部在瀏覽器本機處理。">
+
+<!-- PWA / 加到主畫面 -->
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#14161b">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="檔案工具箱">
+
+<style>
+  :root {
+    --ink: #20242c;
+    --ink-deep: #14161b;
+    --paper: #f4f5f3;
+    --paper-2: #ffffff;
+    --line: #e1e3df;
+    --amber: #c8781f;
+    --amber-deep: #a75f14;
+    --teal: #2f6f68;
+    --muted: #6b7178;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .wrap { max-width: 920px; margin: 0 auto; padding: 0 20px 80px; }
+
+  /* ---------- Hero ---------- */
+  .hero {
+    position: relative;
+    margin: 0 0 0;
+    background: var(--ink-deep);
+    overflow: hidden;
+  }
+  .hero-img {
+    display: block;
+    width: 100%;
+    height: clamp(220px, 34vw, 380px);
+    object-fit: cover;
+    opacity: 0.92;
+  }
+  .hero-overlay {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(20,22,27,0.15) 0%, rgba(20,22,27,0.55) 65%, rgba(20,22,27,0.92) 100%);
+  }
+  .hero-text {
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    padding: 0 20px 28px;
+    max-width: 920px;
+    margin: 0 auto;
+  }
+  .eyebrow {
+    font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+    font-size: 12px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: #e0973a;
+    margin: 0 0 10px;
+  }
+  h1 {
+    font-size: clamp(26px, 5vw, 38px);
+    line-height: 1.2;
+    margin: 0;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: #f4f1ea;
+  }
+  h1 .accent { color: #6fc2b7; }
+
+  .lede {
+    font-size: 15.5px;
+    color: var(--muted);
+    max-width: 46em;
+    line-height: 1.7;
+    margin: 24px 0 0;
+  }
+
+  /* ---------- Tool list ---------- */
+  .bench { margin-top: 34px; border-top: 1px solid var(--line); }
+
+  .tool {
+    display: grid;
+    grid-template-columns: 64px 1fr auto;
+    gap: 20px;
+    align-items: center;
+    padding: 26px 4px;
+    border-bottom: 1px solid var(--line);
+    text-decoration: none;
+    color: inherit;
+    position: relative;
+  }
+  .tool:hover .tool-title { color: var(--amber-deep); }
+  .tool:hover .go { border-color: var(--amber-deep); color: var(--amber-deep); transform: translateX(2px); }
+
+  .tag {
+    font-size: 26px;
+    width: 64px; height: 64px;
+    border-radius: 14px;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--ink-deep);
+    flex-shrink: 0;
+  }
+
+  .tool-body { min-width: 0; }
+  .tool-title { font-size: 18px; font-weight: 700; margin: 0 0 6px; transition: color .15s; }
+  .tool-desc { font-size: 13.5px; color: var(--muted); margin: 0; line-height: 1.6; }
+  .tool-formats { display: inline-flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+  .fmt {
+    font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+    font-size: 11px;
+    color: var(--teal);
+    background: rgba(47,111,104,0.08);
+    padding: 3px 8px;
+    border-radius: 5px;
+  }
+
+  .go {
+    font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+    font-size: 12px;
+    color: var(--muted);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 7px 14px;
+    white-space: nowrap;
+    transition: border-color .15s, color .15s, transform .15s;
+  }
+
+  /* ---------- Trust strip ---------- */
+  .trust {
+    margin-top: 40px;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1px;
+    background: var(--line);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .trust-item {
+    background: var(--paper-2);
+    padding: 18px 16px;
+  }
+  .trust-num {
+    font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+    font-size: 12px;
+    color: var(--amber-deep);
+    margin: 0 0 6px;
+  }
+  .trust-label {
+    font-size: 13px;
+    color: var(--ink);
+    line-height: 1.5;
+    margin: 0;
+  }
+
+  /* ---------- Add to home screen ---------- */
+  .a2hs {
+    margin-top: 40px;
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    background: var(--paper-2);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 18px 20px;
+  }
+  .a2hs img { width: 52px; height: 52px; border-radius: 12px; flex-shrink: 0; }
+  .a2hs-title { font-size: 14px; font-weight: 700; margin: 0 0 4px; }
+  .a2hs-desc { font-size: 12.5px; color: var(--muted); margin: 0; line-height: 1.6; }
+
+  footer {
+    margin-top: 40px;
+    font-size: 12.5px;
+    color: var(--muted);
+    line-height: 1.8;
+    border-top: 1px solid var(--line);
+    padding-top: 20px;
+  }
+  footer strong { color: var(--ink); }
+
+  @media (max-width: 520px) {
+    .tool { grid-template-columns: 48px 1fr; row-gap: 10px; }
+    .tag { width: 48px; height: 48px; font-size: 20px; border-radius: 11px; }
+    .go { grid-column: 1 / -1; justify-self: start; }
+    .trust { grid-template-columns: 1fr; }
+    .a2hs { flex-direction: column; align-items: flex-start; }
+  }
+</style>
+</head>
+<body>
+
+  <div class="hero">
+    <img class="hero-img" src="assets/hero.jpg" alt="PDF、CSV、圖片檔案互相轉換的示意圖">
+    <div class="hero-overlay"></div>
+    <div class="hero-text">
+      <p class="eyebrow">工作檯 · 檔案轉換</p>
+      <h1>不用裝軟體的<span class="accent">檔案工具箱</span></h1>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <p class="lede">三個小工具，直接在瀏覽器裡把檔案轉來轉去。全部在你自己的裝置上處理，不上傳、不儲存，關掉分頁就什麼都不留。</p>
+
+    <nav class="bench">
+      <a class="tool" href="pdf圖片互轉工具.html">
+        <div class="tag">🗂️</div>
+        <div class="tool-body">
+          <p class="tool-title">PDF ↔ 圖片互轉</p>
+          <p class="tool-desc">PDF 逐頁轉成圖片，或把多張照片組成一份 PDF。</p>
+          <div class="tool-formats">
+            <span class="fmt">PDF → PNG/JPG</span>
+            <span class="fmt">圖片 → PDF</span>
+          </div>
+        </div>
+        <div class="go">開啟 →</div>
+      </a>
+
+      <a class="tool" href="pdf轉文字工具.html">
+        <div class="tag">📝</div>
+        <div class="tool-body">
+          <p class="tool-title">PDF 轉文字</p>
+          <p class="tool-desc">抽出 PDF 裡可選取的文字內容，存成純文字檔。</p>
+          <div class="tool-formats">
+            <span class="fmt">PDF → TXT</span>
+          </div>
+        </div>
+        <div class="go">開啟 →</div>
+      </a>
+
+      <a class="tool" href="csv-excel-json互轉工具.html">
+        <div class="tag">🔁</div>
+        <div class="tool-body">
+          <p class="tool-title">CSV / Excel / JSON 互轉</p>
+          <p class="tool-desc">上傳其中一種表格資料，轉成你需要的另一種格式。</p>
+          <div class="tool-formats">
+            <span class="fmt">CSV</span>
+            <span class="fmt">XLSX</span>
+            <span class="fmt">JSON</span>
+          </div>
+        </div>
+        <div class="go">開啟 →</div>
+      </a>
+    </nav>
+
+    <div class="trust">
+      <div class="trust-item">
+        <p class="trust-num">01</p>
+        <p class="trust-label">檔案不上傳，全程在你的裝置本機處理</p>
+      </div>
+      <div class="trust-item">
+        <p class="trust-num">02</p>
+        <p class="trust-label">不需要帳號、不需要安裝任何程式</p>
+      </div>
+      <div class="trust-item">
+        <p class="trust-num">03</p>
+        <p class="trust-label">關閉分頁即清除，不留下任何紀錄</p>
+      </div>
+    </div>
+
+    <div class="a2hs">
+      <img src="assets/icon-192.png" alt="檔案工具箱圖示">
+      <div>
+        <p class="a2hs-title">加到手機主畫面</p>
+        <p class="a2hs-desc">iPhone：用 Safari 開啟本頁 → 分享 → 加入主畫面。Android：用 Chrome 開啟 → 選單 → 加到主畫面。之後就像 App 一樣點一下圖示就能用。</p>
+      </div>
+    </div>
+
+    <footer>
+      <strong>怎麼部署：</strong>把 index.html、manifest.json、favicon.ico、assets 資料夾，以及三個工具的 .html 檔一起上傳到同一個 GitHub repo，開啟 GitHub Pages 後這頁就是入口首頁。<br>
+      所有轉換都在瀏覽器本機執行，首次載入後大多功能不需要網路連線。
+    </footer>
+  </div>
+
+</body>
+</html>

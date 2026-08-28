@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#14161b">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>PDF ↔ 圖片互轉工具</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    background: #f5f6f8;
+    margin: 0;
+    padding: 24px 16px;
+    color: #1f2430;
+  }
+  .card {
+    max-width: 760px;
+    margin: 0 auto;
+    background: #fff;
+    border-radius: 16px;
+    padding: 24px 22px 28px;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.06);
+  }
+  h1 {
+    font-size: 20px;
+    margin: 0 0 4px;
+  }
+  p.sub {
+    color: #6b7280;
+    font-size: 14px;
+    margin: 0 0 20px;
+  }
+  .tabs {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 20px;
+    border-bottom: 1px solid #e5e7eb;
+  }
+  .tab {
+    flex: 1;
+    text-align: center;
+    padding: 10px 8px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #9ca3af;
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+  }
+  .tab.active {
+    color: #3b6fe0;
+    border-bottom-color: #3b6fe0;
+  }
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  .drop {
+    border: 2px dashed #c7cbd4;
+    border-radius: 12px;
+    padding: 30px 16px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color .15s, background .15s;
+  }
+  .drop.drag {
+    border-color: #3b6fe0;
+    background: #eef3ff;
+  }
+  .drop input { display: none; }
+  .drop-label {
+    color: #3b6fe0;
+    font-weight: 600;
+    font-size: 14px;
+  }
+  .drop-sub {
+    font-size: 12px;
+    color: #9ca3af;
+    margin-top: 4px;
+  }
+
+  .filelist {
+    margin-top: 14px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .thumb {
+    width: 84px;
+    text-align: center;
+    font-size: 11px;
+    color: #6b7280;
+    position: relative;
+  }
+  .thumb img {
+    width: 84px;
+    height: 84px;
+    object-fit: cover;
+    border-radius: 8px;
+    border: 1px solid #e5e7eb;
+    display: block;
+  }
+  .thumb .rm {
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    background: #ef4444;
+    color: #fff;
+    border-radius: 50%;
+    width: 18px;
+    height: 18px;
+    font-size: 12px;
+    line-height: 18px;
+    text-align: center;
+    cursor: pointer;
+  }
+
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 16px;
+    flex-wrap: wrap;
+  }
+  label.opt {
+    font-size: 13px;
+    color: #374151;
+  }
+  select, input[type=number] {
+    font-size: 13px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    border: 1px solid #d1d5db;
+  }
+
+  .status {
+    margin-top: 16px;
+    font-size: 14px;
+    color: #374151;
+    min-height: 20px;
+  }
+  .progress-wrap {
+    margin-top: 8px;
+    height: 6px;
+    background: #e5e7eb;
+    border-radius: 999px;
+    overflow: hidden;
+    display: none;
+  }
+  .progress-bar {
+    height: 100%;
+    background: #3b6fe0;
+    width: 0%;
+    transition: width .2s;
+  }
+
+  .actions {
+    display: none;
+    gap: 10px;
+    margin-top: 14px;
+    flex-wrap: wrap;
+  }
+  button {
+    border: none;
+    border-radius: 8px;
+    padding: 10px 18px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn-primary {
+    background: #3b6fe0;
+    color: #fff;
+  }
+  .btn-primary:hover { background: #3160c9; }
+  .btn-primary:disabled {
+    background: #c7cbd4;
+    cursor: not-allowed;
+  }
+  .btn-secondary {
+    background: #eef0f3;
+    color: #1f2430;
+  }
+  .btn-secondary:hover { background: #e2e5ea; }
+
+  .note {
+    font-size: 12px;
+    color: #9ca3af;
+    margin-top: 18px;
+    line-height: 1.6;
+  }
+
+  .pagegrid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 16px;
+  }
+  .pagecard {
+    width: 130px;
+    text-align: center;
+  }
+  .pagecard img {
+    width: 130px;
+    border-radius: 8px;
+    border: 1px solid #e5e7eb;
+    display: block;
+  }
+  .pagecard a {
+    display: inline-block;
+    margin-top: 6px;
+    font-size: 12px;
+    color: #3b6fe0;
+    text-decoration: none;
+    font-weight: 600;
+  }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>🔄 PDF ↔ 圖片互轉工具</h1>
+    <p class="sub">全部在你的瀏覽器裡處理，檔案不會被上傳到任何伺服器。</p>
+
+    <div class="tabs">
+      <div class="tab active" data-tab="p2i">PDF → 圖片</div>
+      <div class="tab" data-tab="i2p">圖片 → PDF</div>
+    </div>
+
+    <!-- PDF to Images -->
+    <div class="panel active" id="panel-p2i">
+      <div class="drop" id="drop-p2i">
+        <div class="drop-label">點擊選擇 PDF 檔案，或拖曳到這裡</div>
+        <div class="drop-sub">每一頁會轉成一張圖片</div>
+        <input type="file" id="file-p2i" accept="application/pdf">
+      </div>
+
+      <div class="row">
+        <label class="opt">輸出格式：
+          <select id="format-p2i">
+            <option value="image/png">PNG（畫質較好）</option>
+            <option value="image/jpeg">JPG（檔案較小）</option>
+          </select>
+        </label>
+        <label class="opt">解析度：
+          <select id="scale-p2i">
+            <option value="1.5">標準</option>
+            <option value="2" selected>高畫質</option>
+            <option value="3">超高畫質</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="progress-wrap" id="progress-p2i"><div class="progress-bar" id="bar-p2i"></div></div>
+      <div class="status" id="status-p2i"></div>
+
+      <div class="pagegrid" id="grid-p2i"></div>
+
+      <div class="actions" id="actions-p2i">
+        <button class="btn-primary" id="zipBtn-p2i">下載全部（.zip）</button>
+      </div>
+    </div>
+
+    <!-- Images to PDF -->
+    <div class="panel" id="panel-i2p">
+      <div class="drop" id="drop-i2p">
+        <div class="drop-label">點擊選擇多張圖片，或拖曳到這裡</div>
+        <div class="drop-sub">支援 JPG / PNG，可一次選多張，可拖曳排序</div>
+        <input type="file" id="file-i2p" accept="image/*" multiple>
+      </div>
+
+      <div class="filelist" id="filelist-i2p"></div>
+
+      <div class="row">
+        <label class="opt">頁面大小：
+          <select id="pagesize-i2p">
+            <option value="a4">A4</option>
+            <option value="letter">Letter</option>
+            <option value="fit">依圖片大小</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="progress-wrap" id="progress-i2p"><div class="progress-bar" id="bar-i2p"></div></div>
+      <div class="status" id="status-i2p"></div>
+
+      <div class="actions" id="actions-i2p">
+        <button class="btn-primary" id="makePdfBtn">產生 PDF 並下載</button>
+        <button class="btn-secondary" id="clearBtn-i2p">清空重選</button>
+      </div>
+    </div>
+
+    <div class="note">
+      提示：檔案較多或頁數較多時，轉換需要一點時間，請耐心等待，過程中請勿關閉分頁。
+    </div>
+  </div>
+
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+const { jsPDF } = window.jspdf;
+
+/* ---------- Tabs ---------- */
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('panel-' + tab.dataset.tab).classList.add('active');
+  });
+});
+
+/* ================= PDF -> Images ================= */
+const dropP2i = document.getElementById('drop-p2i');
+const fileP2i = document.getElementById('file-p2i');
+const statusP2i = document.getElementById('status-p2i');
+const progressWrapP2i = document.getElementById('progress-p2i');
+const barP2i = document.getElementById('bar-p2i');
+const gridP2i = document.getElementById('grid-p2i');
+const actionsP2i = document.getElementById('actions-p2i');
+const zipBtnP2i = document.getElementById('zipBtn-p2i');
+
+let generatedImages = []; // {name, blob}
+
+dropP2i.addEventListener('click', () => fileP2i.click());
+dropP2i.addEventListener('dragover', e => { e.preventDefault(); dropP2i.classList.add('drag'); });
+dropP2i.addEventListener('dragleave', () => dropP2i.classList.remove('drag'));
+dropP2i.addEventListener('drop', e => {
+  e.preventDefault();
+  dropP2i.classList.remove('drag');
+  if (e.dataTransfer.files.length) convertPdfToImages(e.dataTransfer.files[0]);
+});
+fileP2i.addEventListener('change', e => {
+  if (e.target.files.length) convertPdfToImages(e.target.files[0]);
+});
+
+async function convertPdfToImages(file) {
+  if (!file.name.toLowerCase().endsWith('.pdf') && file.type !== 'application/pdf') {
+    statusP2i.textContent = '請選擇一個 PDF 檔案。';
+    return;
+  }
+  const baseName = file.name.replace(/\.pdf$/i, '');
+  const format = document.getElementById('format-p2i').value;
+  const ext = format === 'image/png' ? 'png' : 'jpg';
+  const scale = parseFloat(document.getElementById('scale-p2i').value);
+
+  gridP2i.innerHTML = '';
+  actionsP2i.style.display = 'none';
+  generatedImages = [];
+  progressWrapP2i.style.display = 'block';
+  barP2i.style.width = '0%';
+  statusP2i.textContent = '讀取 PDF 中…';
+
+  try {
+    const arrayBuffer = await file.arrayBuffer();
+    const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+    const numPages = pdf.numPages;
+
+    for (let i = 1; i <= numPages; i++) {
+      statusP2i.textContent = `轉換中…（第 ${i}/${numPages} 頁）`;
+      barP2i.style.width = Math.round((i / numPages) * 100) + '%';
+
+      const page = await pdf.getPage(i);
+      const viewport = page.getViewport({ scale });
+      const canvas = document.createElement('canvas');
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      const ctx = canvas.getContext('2d');
+      await page.render({ canvasContext: ctx, viewport }).promise;
+
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, format, 0.92));
+      const fname = `${baseName}_第${String(i).padStart(2,'0')}頁.${ext}`;
+      generatedImages.push({ name: fname, blob });
+
+      const url = URL.createObjectURL(blob);
+      const card = document.createElement('div');
+      card.className = 'pagecard';
+      card.innerHTML = `<img src="${url}"><br><a download="${fname}" href="${url}">下載第 ${i} 頁</a>`;
+      gridP2i.appendChild(card);
+
+      await new Promise(r => setTimeout(r, 0));
+    }
+
+    statusP2i.textContent = `完成！共 ${numPages} 頁。`;
+    actionsP2i.style.display = 'flex';
+  } catch (err) {
+    console.error(err);
+    statusP2i.textContent = '轉換失敗：' + (err && err.message ? err.message : '未知錯誤');
+  } finally {
+    progressWrapP2i.style.display = 'none';
+  }
+}
+
+zipBtnP2i.addEventListener('click', async () => {
+  if (!generatedImages.length) return;
+  statusP2i.textContent = '打包 zip 中…';
+  const zip = new JSZip();
+  generatedImages.forEach(img => zip.file(img.name, img.blob));
+  const content = await zip.generateAsync({ type: 'blob' });
+  const url = URL.createObjectURL(content);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'pdf轉圖片.zip';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  statusP2i.textContent = '已下載 zip！';
+});
+
+/* ================= Images -> PDF ================= */
+const dropI2p = document.getElementById('drop-i2p');
+const fileI2p = document.getElementById('file-i2p');
+const filelistI2p = document.getElementById('filelist-i2p');
+const statusI2p = document.getElementById('status-i2p');
+const progressWrapI2p = document.getElementById('progress-i2p');
+const barI2p = document.getElementById('bar-i2p');
+const actionsI2p = document.getElementById('actions-i2p');
+const makePdfBtn = document.getElementById('makePdfBtn');
+const clearBtnI2p = document.getElementById('clearBtn-i2p');
+
+let selectedImages = []; // {file, url}
+
+dropI2p.addEventListener('click', () => fileI2p.click());
+dropI2p.addEventListener('dragover', e => { e.preventDefault(); dropI2p.classList.add('drag'); });
+dropI2p.addEventListener('dragleave', () => dropI2p.classList.remove('drag'));
+dropI2p.addEventListener('drop', e => {
+  e.preventDefault();
+  dropI2p.classList.remove('drag');
+  addImages(Array.from(e.dataTransfer.files).filter(f => f.type.startsWith('image/')));
+});
+fileI2p.addEventListener('change', e => {
+  addImages(Array.from(e.target.files));
+});
+
+function addImages(files) {
+  if (!files.length) return;
+  files.forEach(file => {
+    selectedImages.push({ file, url: URL.createObjectURL(file) });
+  });
+  renderThumbs();
+}
+
+function renderThumbs() {
+  filelistI2p.innerHTML = '';
+  selectedImages.forEach((img, idx) => {
+    const div = document.createElement('div');
+    div.className = 'thumb';
+    div.innerHTML = `<img src="${img.url}"><div class="rm" data-idx="${idx}">✕</div><div>${idx+1}</div>`;
+    filelistI2p.appendChild(div);
+  });
+  actionsI2p.style.display = selectedImages.length ? 'flex' : 'none';
+  statusI2p.textContent = selectedImages.length ? `已選擇 ${selectedImages.length} 張圖片（依上方順序排列成 PDF）。` : '';
+
+  filelistI2p.querySelectorAll('.rm').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      const idx = parseInt(e.target.dataset.idx, 10);
+      selectedImages.splice(idx, 1);
+      renderThumbs();
+    });
+  });
+}
+
+clearBtnI2p.addEventListener('click', () => {
+  selectedImages = [];
+  fileI2p.value = '';
+  renderThumbs();
+});
+
+makePdfBtn.addEventListener('click', async () => {
+  if (!selectedImages.length) return;
+  const pageSizeOpt = document.getElementById('pagesize-i2p').value;
+  makePdfBtn.disabled = true;
+  progressWrapI2p.style.display = 'block';
+  barI2p.style.width = '0%';
+
+  try {
+    let doc;
+    const total = selectedImages.length;
+
+    for (let i = 0; i < total; i++) {
+      statusI2p.textContent = `處理中…（第 ${i+1}/${total} 張）`;
+      barI2p.style.width = Math.round(((i+1) / total) * 100) + '%';
+
+      const { file } = selectedImages[i];
+      const dataUrl = await fileToDataUrl(file);
+      const dims = await getImageDims(dataUrl);
+      const isJpeg = /jpe?g$/i.test(file.type) || /\.jpe?g$/i.test(file.name);
+      const imgType = isJpeg ? 'JPEG' : 'PNG';
+
+      let orientation = dims.width > dims.height ? 'l' : 'p';
+
+      if (i === 0) {
+        if (pageSizeOpt === 'fit') {
+          doc = new jsPDF({ orientation, unit: 'px', format: [dims.width, dims.height] });
+        } else {
+          doc = new jsPDF({ orientation, unit: 'mm', format: pageSizeOpt });
+        }
+      } else {
+        if (pageSizeOpt === 'fit') {
+          doc.addPage([dims.width, dims.height], orientation);
+        } else {
+          doc.addPage(pageSizeOpt, orientation);
+        }
+      }
+
+      if (pageSizeOpt === 'fit') {
+        doc.addImage(dataUrl, imgType, 0, 0, dims.width, dims.height);
+      } else {
+        const pageW = doc.internal.pageSize.getWidth();
+        const pageH = doc.internal.pageSize.getHeight();
+        const ratio = Math.min(pageW / dims.width, pageH / dims.height);
+        const w = dims.width * ratio;
+        const h = dims.height * ratio;
+        const x = (pageW - w) / 2;
+        const y = (pageH - h) / 2;
+        doc.addImage(dataUrl, imgType, x, y, w, h);
+      }
+
+      await new Promise(r => setTimeout(r, 0));
+    }
+
+    doc.save('圖片轉PDF.pdf');
+    statusI2p.textContent = `完成！已產生 ${total} 頁的 PDF 並下載。`;
+  } catch (err) {
+    console.error(err);
+    statusI2p.textContent = '產生失敗：' + (err && err.message ? err.message : '未知錯誤');
+  } finally {
+    makePdfBtn.disabled = false;
+    progressWrapI2p.style.display = 'none';
+  }
+});
+
+function fileToDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+function getImageDims(dataUrl) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve({ width: img.width, height: img.height });
+    img.onerror = reject;
+    img.src = dataUrl;
+  });
+}
+</script>
+</body>
+</html>

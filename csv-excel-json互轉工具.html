@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#14161b">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>CSV / Excel / JSON 互轉工具</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    background: #f5f6f8;
+    margin: 0;
+    padding: 24px 16px;
+    color: #1f2430;
+  }
+  .card {
+    max-width: 780px;
+    margin: 0 auto;
+    background: #fff;
+    border-radius: 16px;
+    padding: 24px 22px 28px;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.06);
+  }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p.sub { color: #6b7280; font-size: 14px; margin: 0 0 20px; }
+
+  .drop {
+    border: 2px dashed #c7cbd4;
+    border-radius: 12px;
+    padding: 30px 16px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color .15s, background .15s;
+  }
+  .drop.drag { border-color: #3b6fe0; background: #eef3ff; }
+  .drop input { display: none; }
+  .drop-label { color: #3b6fe0; font-weight: 600; font-size: 14px; }
+  .drop-sub { font-size: 12px; color: #9ca3af; margin-top: 4px; }
+  .filename { margin-top: 10px; font-size: 13px; color: #4b5563; }
+
+  .status { margin-top: 16px; font-size: 14px; color: #374151; min-height: 20px; }
+
+  .sheet-select {
+    margin-top: 14px;
+    display: none;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+  }
+  select {
+    font-size: 13px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    border: 1px solid #d1d5db;
+  }
+
+  .preview-wrap {
+    margin-top: 16px;
+    overflow-x: auto;
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+    display: none;
+    max-height: 320px;
+    overflow-y: auto;
+  }
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: 12px;
+  }
+  th, td {
+    border: 1px solid #eef0f3;
+    padding: 6px 8px;
+    text-align: left;
+    white-space: nowrap;
+  }
+  th {
+    background: #f8f9fb;
+    position: sticky;
+    top: 0;
+  }
+  .preview-note {
+    font-size: 12px;
+    color: #9ca3af;
+    margin-top: 6px;
+    display: none;
+  }
+
+  .out-section {
+    margin-top: 22px;
+    display: none;
+  }
+  .out-title {
+    font-size: 14px;
+    font-weight: 600;
+    margin-bottom: 10px;
+  }
+  .out-buttons {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  button {
+    border: none;
+    border-radius: 8px;
+    padding: 10px 18px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn-primary { background: #3b6fe0; color: #fff; }
+  .btn-primary:hover { background: #3160c9; }
+  .btn-secondary { background: #eef0f3; color: #1f2430; }
+  .btn-secondary:hover { background: #e2e5ea; }
+
+  .note {
+    font-size: 12px;
+    color: #9ca3af;
+    margin-top: 20px;
+    line-height: 1.6;
+  }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>🔁 CSV / Excel / JSON 互轉工具</h1>
+    <p class="sub">上傳 CSV、Excel（.xlsx/.xls）或 JSON 檔，轉成你需要的格式。全部在瀏覽器本機處理，不會上傳到任何伺服器。</p>
+
+    <div class="drop" id="drop">
+      <div class="drop-label">點擊選擇檔案，或拖曳到這裡</div>
+      <div class="drop-sub">支援 .csv .xlsx .xls .json</div>
+      <input type="file" id="fileInput" accept=".csv,.xlsx,.xls,.json">
+      <div class="filename" id="filename"></div>
+    </div>
+
+    <div class="sheet-select" id="sheetSelectWrap">
+      工作表：
+      <select id="sheetSelect"></select>
+    </div>
+
+    <div class="status" id="status"></div>
+
+    <div class="preview-wrap" id="previewWrap">
+      <table id="previewTable"></table>
+    </div>
+    <div class="preview-note" id="previewNote"></div>
+
+    <div class="out-section" id="outSection">
+      <div class="out-title">轉成並下載：</div>
+      <div class="out-buttons">
+        <button class="btn-primary" data-fmt="csv">下載 CSV</button>
+        <button class="btn-primary" data-fmt="xlsx">下載 Excel（.xlsx）</button>
+        <button class="btn-primary" data-fmt="json">下載 JSON</button>
+      </div>
+    </div>
+
+    <div class="note">
+      提示：Excel 檔如有多個工作表，可以在上方切換要轉換的工作表。JSON 檔請使用「物件陣列」格式（例如 [{"欄位1":"值1"}, ...]）才能正確轉成表格。
+    </div>
+  </div>
+
+<script>
+const drop = document.getElementById('drop');
+const fileInput = document.getElementById('fileInput');
+const filenameEl = document.getElementById('filename');
+const statusEl = document.getElementById('status');
+const sheetSelectWrap = document.getElementById('sheetSelectWrap');
+const sheetSelect = document.getElementById('sheetSelect');
+const previewWrap = document.getElementById('previewWrap');
+const previewTable = document.getElementById('previewTable');
+const previewNote = document.getElementById('previewNote');
+const outSection = document.getElementById('outSection');
+
+let workbook = null;      // SheetJS workbook, used for csv/xlsx sources
+let jsonRows = null;      // array of objects, used when source is JSON
+let currentBaseName = 'converted';
+let sourceType = null;    // 'sheet' | 'json'
+
+drop.addEventListener('click', () => fileInput.click());
+drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('drag'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('drag'));
+drop.addEventListener('drop', e => {
+  e.preventDefault();
+  drop.classList.remove('drag');
+  if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', e => {
+  if (e.target.files.length) handleFile(e.target.files[0]);
+});
+
+async function handleFile(file) {
+  currentBaseName = file.name.replace(/\.[^.]+$/, '');
+  filenameEl.textContent = '已選擇：' + file.name;
+  resetUI();
+  statusEl.textContent = '讀取中…';
+
+  const ext = file.name.split('.').pop().toLowerCase();
+
+  try {
+    if (ext === 'json') {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const rows = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.data) ? parsed.data : null);
+      if (!rows) throw new Error('JSON 格式需為物件陣列，例如 [{"欄位":"值"}]');
+      jsonRows = rows;
+      sourceType = 'json';
+      renderPreview(jsonRows);
+      statusEl.textContent = `讀取成功！共 ${jsonRows.length} 筆資料。`;
+      outSection.style.display = 'block';
+    } else if (ext === 'csv' || ext === 'xlsx' || ext === 'xls') {
+      const buffer = await file.arrayBuffer();
+      workbook = XLSX.read(buffer, { type: 'array' });
+      sourceType = 'sheet';
+
+      const sheetNames = workbook.SheetNames;
+      sheetSelect.innerHTML = sheetNames.map(n => `<option value="${n}">${n}</option>`).join('');
+      sheetSelectWrap.style.display = sheetNames.length > 1 ? 'flex' : 'none';
+
+      loadSheetPreview(sheetNames[0]);
+      statusEl.textContent = `讀取成功！共 ${sheetNames.length} 個工作表。`;
+      outSection.style.display = 'block';
+    } else {
+      throw new Error('不支援的檔案類型。');
+    }
+  } catch (err) {
+    console.error(err);
+    statusEl.textContent = '讀取失敗：' + (err && err.message ? err.message : '未知錯誤');
+  }
+}
+
+sheetSelect.addEventListener('change', () => {
+  loadSheetPreview(sheetSelect.value);
+});
+
+function loadSheetPreview(sheetName) {
+  const ws = workbook.Sheets[sheetName];
+  const rows = XLSX.utils.sheet_to_json(ws, { defval: '' });
+  renderPreview(rows);
+}
+
+function renderPreview(rows) {
+  previewTable.innerHTML = '';
+  if (!rows.length) {
+    previewWrap.style.display = 'none';
+    previewNote.style.display = 'none';
+    return;
+  }
+  const cols = Object.keys(rows[0]);
+  const thead = document.createElement('thead');
+  const headRow = document.createElement('tr');
+  cols.forEach(c => {
+    const th = document.createElement('th');
+    th.textContent = c;
+    headRow.appendChild(th);
+  });
+  thead.appendChild(headRow);
+  previewTable.appendChild(thead);
+
+  const tbody = document.createElement('tbody');
+  rows.slice(0, 20).forEach(row => {
+    const tr = document.createElement('tr');
+    cols.forEach(c => {
+      const td = document.createElement('td');
+      td.textContent = row[c];
+      tr.appendChild(td);
+    });
+    tbody.appendChild(tr);
+  });
+  previewTable.appendChild(tbody);
+
+  previewWrap.style.display = 'block';
+  if (rows.length > 20) {
+    previewNote.textContent = `僅預覽前 20 筆，共 ${rows.length} 筆資料，下載時會包含全部資料。`;
+    previewNote.style.display = 'block';
+  } else {
+    previewNote.style.display = 'none';
+  }
+}
+
+function resetUI() {
+  sheetSelectWrap.style.display = 'none';
+  sheetSelect.innerHTML = '';
+  previewWrap.style.display = 'none';
+  previewNote.style.display = 'none';
+  outSection.style.display = 'none';
+  workbook = null;
+  jsonRows = null;
+  sourceType = null;
+}
+
+function getCurrentRowsAndSheet() {
+  if (sourceType === 'json') {
+    const ws = XLSX.utils.json_to_sheet(jsonRows);
+    return { ws, rows: jsonRows };
+  } else if (sourceType === 'sheet') {
+    const sheetName = sheetSelect.value || workbook.SheetNames[0];
+    const ws = workbook.Sheets[sheetName];
+    const rows = XLSX.utils.sheet_to_json(ws, { defval: '' });
+    return { ws, rows };
+  }
+  return null;
+}
+
+document.querySelectorAll('.out-buttons button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const fmt = btn.dataset.fmt;
+    const data = getCurrentRowsAndSheet();
+    if (!data) return;
+
+    if (fmt === 'csv') {
+      const csv = XLSX.utils.sheet_to_csv(data.ws);
+      downloadBlob(new Blob(["\uFEFF" + csv], { type: 'text/csv;charset=utf-8' }), currentBaseName + '.csv');
+    } else if (fmt === 'xlsx') {
+      const newWb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(newWb, data.ws, 'Sheet1');
+      const wbout = XLSX.write(newWb, { bookType: 'xlsx', type: 'array' });
+      downloadBlob(new Blob([wbout], { type: 'application/octet-stream' }), currentBaseName + '.xlsx');
+    } else if (fmt === 'json') {
+      const jsonStr = JSON.stringify(data.rows, null, 2);
+      downloadBlob(new Blob([jsonStr], { type: 'application/json;charset=utf-8' }), currentBaseName + '.json');
+    }
+  });
+});
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+</script>
+</body>
+</html>
